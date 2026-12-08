@@ -43,6 +43,9 @@ QString labelCss(const QColor& color, int px);
 QString popupCss();
 /// Progress bars and scroll bars of a window in the launcher's look.
 QString progressCss();
+/// Everything a page of settings may hold (group boxes, check boxes, fields, lists, tabs,
+/// sliders, scroll bars...) in the launcher's look, for a window and all inside it.
+QString settingsCss();
 /// The frame of a launcher window (the rounded dark panel with the bronze edge).
 void paintWindowFrame(QPainter& painter, const QRect& rect);
 /// The face of a skin (with the hat layer).

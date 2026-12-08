@@ -123,6 +123,101 @@ QString progressCss()
            buttonCss();
 }
 
+QString settingsCss()
+{
+    // %1 font, %2 text, %3 panel, %4 bronze, %5 accent, %6 window
+    QString css = QStringLiteral(R"(
+QWidget { %1 color: %2; }
+QDialog, QMessageBox { background: %6; }
+QLabel, QCheckBox, QRadioButton, QGroupBox, QStackedWidget, QScrollArea { background: transparent; }
+QScrollArea { border: none; }
+QScrollArea > QWidget#qt_scrollarea_viewport { background: transparent; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled, QGroupBox:disabled { color: #6e6878; }
+QLabel#pageHeader { font-size: 18px; font-weight: normal; color: %2; padding: 2px 0 6px 2px; }
+
+QGroupBox { background: rgba(5, 8, 20, 150); border: 2px solid %4; border-radius: 6px; margin-top: 20px; padding: 8px 6px 6px 6px; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 4px; padding: 0 4px 2px 2px; color: #dba7ff; }
+
+QCheckBox, QRadioButton { spacing: 8px; }
+QCheckBox::indicator, QGroupBox::indicator { width: 14px; height: 14px; border: 2px solid %4; border-radius: 3px; background: %3; }
+QCheckBox::indicator:hover, QGroupBox::indicator:hover { border-color: %5; }
+QCheckBox::indicator:checked, QGroupBox::indicator:checked { background: #7d2bc2; border-color: %5; image: url(:/obsidium/check.png); }
+QCheckBox::indicator:indeterminate { background: #3a2160; border-color: %5; }
+QCheckBox::indicator:disabled, QGroupBox::indicator:disabled { border-color: #4a3a30; background: #0d0b18; }
+QCheckBox::indicator:checked:disabled { background: #3a2a4a; image: url(:/obsidium/check.png); }
+QRadioButton::indicator { width: 12px; height: 12px; border: 2px solid %4; border-radius: 8px; background: %3; }
+QRadioButton::indicator:hover { border-color: %5; }
+QRadioButton::indicator:checked { border-color: %5; background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 #ffffff, stop:0.38 #ffffff, stop:0.48 %5, stop:1 %5); }
+QRadioButton::indicator:disabled { border-color: #4a3a30; background: #0d0b18; }
+
+QPushButton, QToolButton, QCommandLinkButton { color: %2; background: #1a1230; border: 2px solid %4; border-radius: 5px; padding: 5px 12px; }
+QPushButton:hover, QToolButton:hover, QCommandLinkButton:hover { border-color: %5; background: #26183f; color: #ffffff; }
+QPushButton:pressed, QToolButton:pressed, QCommandLinkButton:pressed, QToolButton:checked { background: #3a2160; }
+QPushButton:disabled, QToolButton:disabled, QCommandLinkButton:disabled { color: #6e6878; border-color: #4a3a30; background: #120d20; }
+QToolButton::menu-indicator { image: url(:/obsidium/arrow_down.png); subcontrol-position: right center; subcontrol-origin: padding; right: 4px; }
+QToolButton[popupMode="1"], QToolButton[popupMode="2"] { padding-right: 20px; }
+QPushButton#obsidiumOk { color: #ffffff; border: 2px solid #e6a8ff; padding: 6px 22px; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b45cf0, stop:1 #6a1fa8); }
+QPushButton#obsidiumOk:hover { border-color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #c97bff, stop:1 #7d2bc2); }
+QPushButton#obsidiumOk:pressed { background: #5a1890; }
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit, QTextBrowser {
+    background: %3; border: 2px solid %4; border-radius: 5px; padding: 3px 6px;
+    selection-background-color: #7d2bc2; selection-color: #ffffff; }
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus { border-color: %5; }
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover { border-color: #b07ad0; }
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled, QTextEdit:disabled, QPlainTextEdit:disabled { color: #6e6878; border-color: #3b2a20; background: #0a0b16; }
+QSpinBox, QDoubleSpinBox { padding-right: 22px; }
+QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button {
+    subcontrol-origin: border; width: 18px; border-left: 2px solid %4; background: #1a1230; }
+QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: 4px; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: 4px; }
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background: #3a2160; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/obsidium/arrow_up.png); }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/obsidium/arrow_down.png); }
+QComboBox { padding-right: 24px; }
+QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none; }
+QComboBox::down-arrow { image: url(:/obsidium/arrow_down.png); }
+QComboBox QAbstractItemView { background: %6; border: 2px solid %4; padding: 2px; outline: none; selection-background-color: rgba(214, 120, 255, 70); selection-color: #ffffff; }
+
+QListView, QTreeView, QTableView, QListWidget, QTreeWidget, QTableWidget {
+    background: %3; alternate-background-color: #0b0e20; border: 2px solid %4; border-radius: 6px; outline: none; }
+QListView::item, QTreeView::item, QTableView::item { padding: 2px; }
+QListView::item:hover:!selected, QTreeView::item:hover:!selected, QTableView::item:hover:!selected { background: rgba(214, 120, 255, 22); }
+QListView::item:selected, QTreeView::item:selected, QTableView::item:selected { background: rgba(214, 120, 255, 60); color: #ffffff; }
+QHeaderView { background: transparent; border: none; }
+QHeaderView::section { background: #1a1230; color: %2; border: none; border-right: 1px solid #3b2a20; border-bottom: 2px solid %4; padding: 4px 6px; }
+QTableCornerButton::section { background: #1a1230; border: none; }
+
+QListView#pageList { background: %3; border: 2px solid %4; border-radius: 8px; padding: 6px 4px; }
+QListView#pageList::item { padding: 4px 10px 4px 4px; border-radius: 5px; margin: 1px 0; border: 2px solid transparent; }
+QListView#pageList::item:hover:!selected { background: rgba(214, 120, 255, 25); }
+QListView#pageList::item:selected { background: rgba(214, 120, 255, 55); border-color: %5; color: #ffffff; }
+
+QTabWidget::pane { border: 2px solid %4; border-radius: 6px; top: -2px; background: rgba(5, 8, 20, 120); }
+QTabBar::tab { background: #1a1230; border: 2px solid %4; border-bottom: none; border-top-left-radius: 5px; border-top-right-radius: 5px; padding: 6px 14px; margin-right: 3px; }
+QTabBar::tab:selected { background: #2a1846; border-color: %5; color: #ffffff; }
+QTabBar::tab:hover:!selected { background: #26183f; }
+
+QSlider::groove:horizontal { height: 6px; background: %3; border: 2px solid %4; border-radius: 5px; }
+QSlider::sub-page:horizontal { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b45cf0, stop:1 #6a1fa8); border: 2px solid %4; border-radius: 5px; }
+QSlider::handle:horizontal { width: 10px; margin: -7px 0; background: %2; border: 2px solid %4; border-radius: 3px; }
+QSlider::handle:horizontal:hover { background: #ffffff; border-color: %5; }
+
+QProgressBar { color: #ffffff; background: %3; border: 2px solid %4; border-radius: 5px; text-align: center; min-height: 16px; }
+QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b45cf0, stop:1 #6a1fa8); border-radius: 3px; margin: 1px; }
+
+QScrollBar:vertical { background: %3; width: 10px; margin: 0; border: none; border-radius: 5px; }
+QScrollBar::handle:vertical { background: %4; min-height: 24px; border-radius: 5px; }
+QScrollBar:horizontal { background: %3; height: 10px; margin: 0; border: none; border-radius: 5px; }
+QScrollBar::handle:horizontal { background: %4; min-width: 24px; border-radius: 5px; }
+QScrollBar::handle:hover { background: %5; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+)");
+    return css.arg(fontCss(TEXT_PX), rgb(Obsidium::TEXT_COLOR), rgb(PANEL_BG), rgb(BRONZE), rgb(Obsidium::ACCENT_COLOR), rgb(WINDOW_BG));
+}
+
 void paintWindowFrame(QPainter& p, const QRect& rect)
 {
     p.save();

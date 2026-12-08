@@ -19,6 +19,7 @@
 #include "ui/pages/BasePageProvider.h"
 
 class PageContainer;
+class QLabel;
 class PageDialog : public QDialog {
     Q_OBJECT
    public:
@@ -28,11 +29,22 @@ class PageDialog : public QDialog {
    signals:
     void applied();
 
+   protected:
+    // Obsidium: no system frame — the window paints its own, and is moved by any free spot
+    // and resized by its edges.
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+
    private:
     void accept() override;
     void closeEvent(QCloseEvent* event) override;
     bool handleClose();
+    Qt::Edges edgesAt(const QPoint& pos) const;
+    void tintLinks();
 
    private:
     PageContainer* m_container;
+    QLabel* m_title;
 };
