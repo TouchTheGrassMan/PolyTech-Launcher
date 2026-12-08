@@ -38,6 +38,10 @@ struct GraphicsPromptTexts {
  * in config/polytechhub/client.json and the mod applies what is still missing
  * (GraphicsPresetManager.applyStoredIfNeeded) — everything written here already
  * matches, so that costs no resource reload.
+ *
+ * Also, for every instance: a new one starts with an 85 degree field of view and the
+ * launcher's language (the game follows the launcher's language when it changes), and
+ * Sodium Dynamic Lights gets light from entities and dropped items switched on once.
  */
 class ApplyGraphicsPreset : public LaunchStep {
     Q_OBJECT
@@ -51,6 +55,9 @@ class ApplyGraphicsPreset : public LaunchStep {
 
    private:
     QString findModJar() const;
+    void offerPreset(const QString& modJar);
+    void applyGameDefaults(bool firstLaunch);
+    void applyDynamicLightsDefaults(const QString& modJar);
     QByteArray readPresetFile(const QString& modJar, const QString& id) const;
     bool applyPreset(const QString& id, const QByteArray& presetData, QString& error);
     bool recordChoice(const QString& id);

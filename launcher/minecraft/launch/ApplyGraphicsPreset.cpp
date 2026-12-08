@@ -8,9 +8,13 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QRegularExpression>
+#include <QSet>
 
+#include "Application.h"
 #include "archive/ArchiveReader.h"
 #include "minecraft/HardwareRating.h"
+#include "settings/SettingsObject.h"
+#include "translations/TranslationsModel.h"
 #include "ui/dialogs/GraphicsPresetDialog.h"
 
 namespace {
@@ -23,6 +27,15 @@ const QString POTATO_ICON = QStringLiteral(":/obsidium/preset_potato.png");
 
 // Must match HubConfig.GRAPHICS_PROMPT_VERSION in the mod.
 const int GRAPHICS_PROMPT_VERSION = 1;
+
+// Field of view of a new instance, in degrees (options.txt keeps (fov - 70) / 40).
+const int DEFAULT_FOV = 85;
+
+// Instance settings: the game language the launcher last set, and the version of the
+// Dynamic Lights defaults it has written (raise it to write them once more everywhere).
+const QString GAME_LANGUAGE_SETTING = QStringLiteral("ObsidiumGameLanguage");
+const QString DYNAMIC_LIGHTS_SETTING = QStringLiteral("ObsidiumDynamicLightsDefaults");
+const int DYNAMIC_LIGHTS_DEFAULTS = 1;
 
 // Minecraft 1.20.1: options.txt data version and resource pack format.
 const QString OPTIONS_VERSION = QStringLiteral("3465");
@@ -113,6 +126,143 @@ QString formatDouble(double value)
     return text;
 }
 
+/** options.txt: "key:value" lines, in the file's own order. */
+struct GameOptions {
+    QStringList order;
+    QMap<QString, QString> values;
+
+    static GameOptions read(const QString& path)
+    {
+        GameOptions options;
+        for (const QString& line : splitLines(readFile(path))) {
+            const int sep = line.indexOf(':');
+            if (sep > 0)
+                options.set(line.left(sep), line.mid(sep + 1));
+        }
+        return options;
+    }
+
+    bool contains(const QString& key) const { return values.contains(key); }
+    QString value(const QString& key) const { return values.value(key); }
+    void set(const QString& key, const QString& value)
+    {
+        if (!values.contains(key))
+            order.append(key);
+        values.insert(key, value);
+    }
+
+    bool write(const QString& path)
+    {
+        // Without a version the game treats options.txt as ancient and runs data fixers on it.
+        if (!values.contains(QStringLiteral("version"))) {
+            order.prepend(QStringLiteral("version"));
+            values.insert(QStringLiteral("version"), OPTIONS_VERSION);
+        }
+        QStringList lines;
+        for (const QString& key : order)
+            lines.append(key + ':' + values.value(key));
+        return writeText(path, lines.join('\n') + '\n');
+    }
+};
+
+/**
+ * The Minecraft language for the launcher's one: "ru" -> "ru_ru", "pt_BR" -> "pt_br",
+ * "ca@valencia" -> "val_es". Empty if Minecraft 1.20.1 has no such language.
+ */
+QString minecraftLanguage(const QString& launcherLanguage)
+{
+    // Minecraft 1.20.1 languages (assets/minecraft/lang)
+    static const QSet<QString> known = {
+        "af_za", "ar_sa", "ast_es", "az_az", "ba_ru", "bar", "be_by", "bg_bg", "br_fr", "brb", "bs_ba", "ca_es", "cs_cz", "cy_gb",
+        "da_dk", "de_at", "de_ch", "de_de", "el_gr", "en_au", "en_ca", "en_gb", "en_nz", "en_pt", "en_ud", "en_us", "enp", "enws",
+        "eo_uy", "es_ar", "es_cl", "es_ec", "es_es", "es_mx", "es_uy", "es_ve", "esan", "et_ee", "eu_es", "fa_ir", "fi_fi", "fil_ph",
+        "fo_fo", "fr_ca", "fr_fr", "fra_de", "fur_it", "fy_nl", "ga_ie", "gd_gb", "gl_es", "haw_us", "he_il", "hi_in", "hr_hr",
+        "hu_hu", "hy_am", "id_id", "ig_ng", "io_en", "is_is", "isv", "it_it", "ja_jp", "jbo_en", "ka_ge", "kk_kz", "kn_in", "ko_kr",
+        "ksh", "kw_gb", "la_la", "lb_lu", "li_li", "lmo", "lol_us", "lt_lt", "lv_lv", "lzh", "mk_mk", "mn_mn", "ms_my", "mt_mt",
+        "nah", "nds_de", "nl_be", "nl_nl", "nn_no", "no_no", "oc_fr", "ovd", "pl_pl", "pt_br", "pt_pt", "qya_aa", "ro_ro", "rpr",
+        "ru_ru", "ry_ua", "sah_sah", "se_no", "sk_sk", "sl_si", "so_so", "sq_al", "sr_sp", "sv_se", "sxu", "szl", "ta_in", "th_th",
+        "tl_ph", "tlh_aa", "tok", "tr_tr", "tt_ru", "uk_ua", "val_es", "vec_it", "vi_vn", "yi_de", "yo_ng", "zh_cn", "zh_hk",
+        "zh_tw", "zlm_arab",
+    };
+    // the launcher's languages whose Minecraft code is not simply "xx_xx"
+    static const QMap<QString, QString> special = {
+        { "ca@valencia", "val_es" }, { "en@pirate", "en_pt" }, { "en@uwu", "en_us" }, { "en", "en_us" }, { "ar", "ar_sa" },
+        { "be", "be_by" },        { "ca", "ca_es" },          { "cs", "cs_cz" },     { "cy", "cy_gb" },     { "da", "da_dk" },
+        { "el", "el_gr" },        { "et", "et_ee" },          { "eu", "eu_es" },     { "fa", "fa_ir" },     { "fil", "fil_ph" },
+        { "fur", "fur_it" },      { "fy", "fy_nl" },          { "ga", "ga_ie" },     { "gl", "gl_es" },     { "haw", "haw_us" },
+        { "he", "he_il" },        { "hi", "hi_in" },          { "hy", "hy_am" },     { "ja", "ja_jp" },     { "ka", "ka_ge" },
+        { "kk", "kk_kz" },        { "ko", "ko_kr" },          { "lb", "lb_lu" },     { "ms", "ms_my" },     { "nb", "no_no" },
+        { "nn", "nn_no" },        { "sl", "sl_si" },          { "sq", "sq_al" },     { "sr", "sr_sp" },     { "sv", "sv_se" },
+        { "ta", "ta_in" },        { "uk", "uk_ua" },          { "vec", "vec_it" },   { "vi", "vi_vn" },     { "zh", "zh_cn" },
+        { "zh_Hant_HK", "zh_hk" }, { "af", "af_za" },          { "uz", "" },          { "lzh", "lzh" },      { "szl", "szl" },
+        { "tok", "tok" }, { "tt", "tt_ru" },
+    };
+    const QString language = launcherLanguage.trimmed();
+    if (language.isEmpty())
+        return {};
+    if (special.contains(language))
+        return special.value(language);
+    QString code = language.toLower();
+    code.remove(QRegularExpression(QStringLiteral("@.*$")));
+    if (known.contains(code))
+        return code;
+    // "de" -> "de_de", "pl" -> "pl_pl"
+    const QString base = code.section('_', 0, 0);
+    if (special.contains(base))
+        return special.value(base);
+    const QString doubled = base + '_' + base;
+    return known.contains(doubled) ? doubled : QString();
+}
+
+/** Sodium Dynamic Lights' client config: [sodiumdynamiclights] in config/sodiumdynamiclights-client.toml. */
+bool writeDynamicLights(const QString& path, const QMap<QString, QString>& wanted)
+{
+    // values as the mod's ForgeConfigSpec stores them: enums quoted, in capitals
+    auto tomlValue = [](const QString& key, const QString& raw) {
+        const QString value = raw.trimmed();
+        if (key == QLatin1String("mode") || key == QLatin1String("creeper") || key == QLatin1String("tnt"))
+            return '"' + value.toUpper() + '"';
+        return value.toLower();
+    };
+
+    QStringList lines = splitLines(readFile(path));
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty())
+        lines.removeLast();
+    int section = -1;
+    for (int i = 0; i < lines.size(); ++i) {
+        if (lines[i].trimmed() == QLatin1String("[sodiumdynamiclights]")) {
+            section = i;
+            break;
+        }
+    }
+    if (section < 0) {
+        if (!lines.isEmpty())
+            lines.append(QString());
+        lines.append(QStringLiteral("[sodiumdynamiclights]"));
+        section = static_cast<int>(lines.size()) - 1;
+    }
+    int end = section + 1;
+    while (end < lines.size() && !lines[end].trimmed().startsWith('['))
+        ++end;
+
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it) {
+        const QString line = QStringLiteral("\t%1 = %2").arg(it.key(), tomlValue(it.key(), it.value()));
+        const QRegularExpression keyLine(QStringLiteral("^\\s*%1\\s*=").arg(QRegularExpression::escape(it.key())));
+        bool replaced = false;
+        for (int i = section + 1; i < end; ++i) {
+            if (keyLine.match(lines[i]).hasMatch()) {
+                lines[i] = line;
+                replaced = true;
+            }
+        }
+        if (!replaced) {
+            lines.insert(end, line);
+            ++end;
+        }
+    }
+    return writeText(path, lines.join('\n') + '\n');
+}
+
 }  // namespace
 
 ApplyGraphicsPreset::ApplyGraphicsPreset(LaunchTask* parent, MinecraftInstance* instance) : LaunchStep(parent), m_instance(instance) {}
@@ -144,30 +294,29 @@ QByteArray ApplyGraphicsPreset::readPresetFile(const QString& modJar, const QStr
 
 void ApplyGraphicsPreset::executeTask()
 {
-    const QDir game(m_instance->gameRoot());
-
-    // No PolyTech Hub in the pack (or the pack failed to download) — nothing to offer.
+    // No options.txt: the game has never run here (the player's settings are kept otherwise).
+    const bool firstLaunch = !QFile::exists(QDir(m_instance->gameRoot()).filePath(QStringLiteral("options.txt")));
     const QString modJar = findModJar();
-    if (modJar.isEmpty()) {
-        emitSucceeded();
-        return;
-    }
 
-    // The game has run before: settings belong to the player, keep them.
-    if (QFile::exists(game.filePath(QStringLiteral("options.txt")))) {
-        emitSucceeded();
-        return;
-    }
+    // No PolyTech Hub in the pack (or the pack failed to download) — no presets to offer.
+    if (firstLaunch && !modJar.isEmpty())
+        offerPreset(modJar);
+    applyGameDefaults(firstLaunch);
+    applyDynamicLightsDefaults(modJar);
+    emitSucceeded();
+}
+
+void ApplyGraphicsPreset::offerPreset(const QString& modJar)
+{
+    const QDir game(m_instance->gameRoot());
 
     // Already chosen (e.g. in game) — the mod's own rule from HubConfig.needsGraphicsPrompt.
     const QString clientJson = game.filePath(QStringLiteral("config/polytechhub/client.json"));
     {
         const QJsonObject client = readJsonObject(readFile(clientJson));
         const QString chosen = client.value(QStringLiteral("graphicsPreset")).toString(QStringLiteral("unset"));
-        if (chosen != QLatin1String("unset") && client.value(QStringLiteral("graphicsPromptVersion")).toInt() >= GRAPHICS_PROMPT_VERSION) {
-            emitSucceeded();
+        if (chosen != QLatin1String("unset") && client.value(QStringLiteral("graphicsPromptVersion")).toInt() >= GRAPHICS_PROMPT_VERSION)
             return;
-        }
     }
 
     // Texts come from the mod's own lang file so both choosers read the same.
@@ -204,7 +353,6 @@ void ApplyGraphicsPreset::executeTask()
     if (dialog.exec() != QDialog::Accepted) {
         // Nothing recorded: the mod offers its own chooser in game.
         emit logLine(tr("Graphics preset was not chosen, it will be offered in game."), MessageLevel::Launcher);
-        emitSucceeded();
         return;
     }
 
@@ -226,7 +374,88 @@ void ApplyGraphicsPreset::executeTask()
         emit logLine(tr("Could not apply graphics preset %1: %2").arg(title, error.isEmpty() ? tr("write failed") : error),
                      MessageLevel::Warning);
     }
-    emitSucceeded();
+}
+
+/**
+ * What a new instance starts with, preset or not: a wider field of view and the launcher's
+ * language. The language also follows the launcher later on: when it changes there, the game
+ * switches to it on the next launch; a language picked in game stays until then.
+ */
+void ApplyGraphicsPreset::applyGameDefaults(bool firstLaunch)
+{
+    const QString optionsPath = QDir(m_instance->gameRoot()).filePath(QStringLiteral("options.txt"));
+    GameOptions options = GameOptions::read(optionsPath);
+    bool changed = false;
+
+    if (firstLaunch && !options.contains(QStringLiteral("fov"))) {
+        options.set(QStringLiteral("fov"), formatDouble((DEFAULT_FOV - 70) / 40.0));
+        changed = true;
+    }
+
+    QString launcherLanguage = APPLICATION->translations() ? APPLICATION->translations()->selectedLanguage() : QString();
+    if (launcherLanguage.isEmpty())
+        launcherLanguage = APPLICATION->settings()->get(QStringLiteral("Language")).toString();
+    const QString language = minecraftLanguage(launcherLanguage);
+    auto settings = m_instance->settings();
+    if (!settings->contains(GAME_LANGUAGE_SETTING))
+        settings->registerSetting(GAME_LANGUAGE_SETTING, QString());
+    if (!language.isEmpty() && (firstLaunch || settings->get(GAME_LANGUAGE_SETTING).toString() != language)) {
+        if (options.value(QStringLiteral("lang")) != language) {
+            options.set(QStringLiteral("lang"), language);
+            changed = true;
+            emit logLine(tr("Game language set to the launcher's: %1").arg(language), MessageLevel::Launcher);
+        }
+        settings->set(GAME_LANGUAGE_SETTING, language);
+    }
+
+    if (changed && !options.write(optionsPath))
+        emit logLine(tr("Could not write options.txt"), MessageLevel::Warning);
+}
+
+/**
+ * Sodium Dynamic Lights leaves the light of entities (dropped items, mobs and players holding
+ * a torch) off. All presets switch it on; for instances set up before the presets did, the
+ * chosen preset's values (or just that switch) are written once. Changes made in game later
+ * are the player's.
+ */
+void ApplyGraphicsPreset::applyDynamicLightsDefaults(const QString& modJar)
+{
+    const QDir game(m_instance->gameRoot());
+    bool installed = false;
+    const QDir mods(game.filePath(QStringLiteral("mods")));
+    for (const QString& jar : mods.entryList({ QStringLiteral("*.jar") }, QDir::Files)) {
+        if (jar.contains(QStringLiteral("dynamiclights"), Qt::CaseInsensitive))
+            installed = true;
+    }
+    if (!installed)
+        return;
+
+    auto settings = m_instance->settings();
+    if (!settings->contains(DYNAMIC_LIGHTS_SETTING))
+        settings->registerSetting(DYNAMIC_LIGHTS_SETTING, 0);
+    if (settings->get(DYNAMIC_LIGHTS_SETTING).toInt() >= DYNAMIC_LIGHTS_DEFAULTS)
+        return;
+
+    // the preset chosen here or in game, if any
+    QMap<QString, QString> wanted;
+    const QJsonObject client = readJsonObject(readFile(game.filePath(QStringLiteral("config/polytechhub/client.json"))));
+    const QString chosen = client.value(QStringLiteral("graphicsPreset")).toString();
+    if (!modJar.isEmpty() && PRESET_IDS.contains(chosen)) {
+        const auto preset = parseProperties(readPresetFile(modJar, chosen));
+        for (auto it = preset.cbegin(); it != preset.cend(); ++it) {
+            if (it.key().startsWith(QLatin1String("dynamicLights.")))
+                wanted.insert(it.key().mid(14), it.value());
+        }
+    }
+    if (wanted.isEmpty())
+        wanted.insert(QStringLiteral("entities"), QStringLiteral("true"));
+
+    if (writeDynamicLights(game.filePath(QStringLiteral("config/sodiumdynamiclights-client.toml")), wanted)) {
+        settings->set(DYNAMIC_LIGHTS_SETTING, DYNAMIC_LIGHTS_DEFAULTS);
+        emit logLine(tr("Dynamic Lights: light from entities and dropped items switched on"), MessageLevel::Launcher);
+    } else {
+        emit logLine(tr("Could not write the Dynamic Lights config"), MessageLevel::Warning);
+    }
 }
 
 /**
@@ -249,22 +478,8 @@ bool ApplyGraphicsPreset::applyPreset(const QString& id, const QByteArray& prese
     const QString optionsPath = game.filePath(QStringLiteral("options.txt"));
 
     // Current options.txt (absent on a first launch, merged anyway), order preserved.
-    QStringList order;
-    QMap<QString, QString> options;
-    for (const QString& line : splitLines(readFile(optionsPath))) {
-        const int sep = line.indexOf(':');
-        if (sep <= 0)
-            continue;
-        const QString key = line.left(sep);
-        if (!options.contains(key))
-            order.append(key);
-        options.insert(key, line.mid(sep + 1));
-    }
-    auto set = [&](const QString& key, const QString& value) {
-        if (!options.contains(key))
-            order.append(key);
-        options.insert(key, value);
-    };
+    GameOptions options = GameOptions::read(optionsPath);
+    auto set = [&options](const QString& key, const QString& value) { options.set(key, value); };
 
     // --- plain values ---
     for (const QString& key : { QStringLiteral("renderDistance"), QStringLiteral("simulationDistance"), QStringLiteral("biomeBlendRadius"),
@@ -375,16 +590,7 @@ bool ApplyGraphicsPreset::applyPreset(const QString& id, const QByteArray& prese
         set(QStringLiteral("incompatibleResourcePacks"), toJsonArray(incompatible));
     }
 
-    // Without a version the game treats options.txt as ancient and runs data fixers on it.
-    if (!options.contains(QStringLiteral("version"))) {
-        order.prepend(QStringLiteral("version"));
-        options.insert(QStringLiteral("version"), OPTIONS_VERSION);
-    }
-
-    QStringList lines;
-    for (const QString& key : order)
-        lines.append(key + ':' + options.value(key));
-    if (!writeText(optionsPath, lines.join('\n') + '\n')) {
+    if (!options.write(optionsPath)) {
         error = tr("cannot write options.txt");
         return false;
     }
