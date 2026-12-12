@@ -494,7 +494,9 @@ bool ApplyGraphicsPreset::applyPreset(const QString& id, const QByteArray& prese
         else
             warn(tr("%1 = %2 — expected an integer").arg(key, raw));
     }
-    for (const QString& key : { QStringLiteral("ao"), QStringLiteral("entityShadows"), QStringLiteral("enableVsync"), QStringLiteral("bobView") }) {
+    // (fullscreen: a preset is written here only on the first launch, so the game simply opens fullscreen)
+    for (const QString& key : { QStringLiteral("ao"), QStringLiteral("entityShadows"), QStringLiteral("enableVsync"), QStringLiteral("bobView"),
+                                QStringLiteral("fullscreen") }) {
         const QString raw = get(key).toLower();
         if (raw.isEmpty())
             continue;

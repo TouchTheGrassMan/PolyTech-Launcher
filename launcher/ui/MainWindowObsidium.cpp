@@ -272,6 +272,8 @@ void MainWindow::setupObsidiumWindow()
     m_obsList->installEventFilter(this);  // Delete, F2, F5 as in the classic view
     connect(m_obsList, &ObsidiumInstanceList::instanceActivated, this, &MainWindow::instanceActivated);
     connect(m_obsList, &ObsidiumInstanceList::droppedURLs, this, &MainWindow::processURLs, Qt::QueuedConnection);
+    // the empty list's own button: the same as "Добавить сборку" on the left
+    connect(m_obsList, &ObsidiumInstanceList::addInstanceRequested, ui->actionAddInstance, &QAction::trigger);
     // the gear (or a right click): the selected instance's actions
     m_obsActionsMenu = new QMenu(this);
     m_obsActionsMenu->addAction(ui->actionRenameInstance);

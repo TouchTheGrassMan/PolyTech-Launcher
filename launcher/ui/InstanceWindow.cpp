@@ -38,11 +38,15 @@
 #include "Application.h"
 
 #include <QCloseEvent>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollBar>
 
+#include "ui/obsidium/ObsidiumDialog.h"
+#include "ui/obsidium/ObsidiumFrame.h"
 #include "ui/widgets/PageContainer.h"
 
 #include "InstancePageProvider.h"
@@ -52,6 +56,11 @@
 InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainWindow(parent), m_instance(instance)
 {
     setAttribute(Qt::WA_DeleteOnClose);
+    // Obsidium: the launcher's own window, as the settings — the painted frame, a title in the
+    // pixel font with its own buttons, the purple and bronze controls on every page.
+    new ObsidiumWindowChrome(this, true);
+    setObjectName(QStringLiteral("obsidiumConsole"));
+    setStyleSheet(ObsidiumStyle::settingsCss());
 
     auto icon = APPLICATION->icons()->getIcon(m_instance->iconKey());
     QString windowTitle = tr("Console window for ") + m_instance->name();
@@ -62,20 +71,50 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         setWindowTitle(windowTitle);
     }
 
+    // the title row: the window's title in the pixel font, minimize, maximize and close
+    {
+        auto* titleBar = new QWidget(this);
+        auto* row = new QHBoxLayout(titleBar);
+        row->setContentsMargins(0, 0, 0, 8);
+        row->setSpacing(6);
+        auto* titleLabel = new QLabel(windowTitle, titleBar);
+        titleLabel->setFont(Obsidium::pixelFont(18));
+        titleLabel->setStyleSheet(QStringLiteral("QLabel { color: %1; font-size: 18px; }").arg(ObsidiumStyle::rgb(Obsidium::TEXT_COLOR)));
+        connect(this, &QWidget::windowTitleChanged, titleLabel, &QLabel::setText);
+        row->addWidget(titleLabel, 1);
+        auto* minimizeButton = new ObsidiumIconButton(ObsidiumIconButton::Icon::Minimize, titleBar);
+        minimizeButton->setToolTip(tr("Свернуть"));
+        connect(minimizeButton, &QAbstractButton::clicked, this, &QWidget::showMinimized);
+        row->addWidget(minimizeButton);
+        auto* maximizeButton = new ObsidiumIconButton(ObsidiumIconButton::Icon::Maximize, titleBar);
+        maximizeButton->setToolTip(tr("Развернуть"));
+        connect(maximizeButton, &QAbstractButton::clicked, this, [this] { isMaximized() ? showNormal() : showMaximized(); });
+        row->addWidget(maximizeButton);
+        auto* closeTitleButton = new ObsidiumIconButton(ObsidiumIconButton::Icon::Close, titleBar);
+        closeTitleButton->setToolTip(tr("Закрыть"));
+        connect(closeTitleButton, &QAbstractButton::clicked, this, &QMainWindow::close);
+        row->addWidget(closeTitleButton);
+        setMenuWidget(titleBar);
+    }
+
     // Add page container
     {
         auto provider = std::make_shared<InstancePageProvider>(m_instance);
         m_container = new PageContainer(provider.get(), "console", this);
         m_container->setParentContainer(this);
         setCentralWidget(m_container);
-        setContentsMargins(0, 0, 0, 0);
+        setContentsMargins(18, 12, 18, 16);
+        if (auto* grid = qobject_cast<QGridLayout*>(m_container->layout())) {
+            grid->setHorizontalSpacing(14);
+            grid->setVerticalSpacing(8);
+        }
     }
 
     // Add custom buttons to the page container layout.
     {
         auto horizontalLayout = new QHBoxLayout(this);
         horizontalLayout->setObjectName(QStringLiteral("horizontalLayout"));
-        horizontalLayout->setContentsMargins(0, 0, 6, 6);
+        horizontalLayout->setContentsMargins(0, 8, 0, 0);
 
         auto btnHelp = new QPushButton(this);
         btnHelp->setText(tr("Help"));
@@ -89,6 +128,7 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         m_launchButton->setText(tr("&Launch"));
         m_launchButton->setToolTip(tr("Launch the instance"));
         m_launchButton->setPopupMode(QToolButton::MenuButtonPopup);
+        m_launchButton->setObjectName(QStringLiteral("obsidiumOk"));  // the window's main button, in purple
         m_launchButton->setMinimumWidth(80);  // HACK!!
         horizontalLayout->addWidget(m_launchButton);
         connect(m_launchButton, &QPushButton::clicked, this, [this] { APPLICATION->launch(m_instance); });

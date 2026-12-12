@@ -57,7 +57,7 @@ QPixmap faceOf(const QImage& skin, int size);
 class ObsidiumIconButton : public QAbstractButton {
     Q_OBJECT
    public:
-    enum class Icon { Plus, Refresh, Delete, Close, Check };
+    enum class Icon { Plus, Refresh, Delete, Close, Check, Minimize, Maximize };
     ObsidiumIconButton(Icon icon, QWidget* parent = nullptr);
     QSize sizeHint() const override { return { 22, 22 }; }
 
@@ -96,4 +96,22 @@ class ObsidiumDialog : public QDialog {
     QHBoxLayout* m_titleRow;
     QSpacerItem* m_titleLead;
     QVBoxLayout* m_body;
+};
+
+/// Makes a top-level window an Obsidium one: no system frame but the painted one of the
+/// launcher's windows, moved by any free spot (and by its title), resized by its edges.
+/// `maximizable`: a double click on a free spot near the top maximizes it and back.
+class ObsidiumWindowChrome : public QObject {
+    Q_OBJECT
+   public:
+    ObsidiumWindowChrome(QWidget* window, bool maximizable = false);
+
+   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+   private:
+    Qt::Edges edgesAt(const QPoint& pos) const;
+
+    QWidget* m_window;
+    bool m_maximizable;
 };

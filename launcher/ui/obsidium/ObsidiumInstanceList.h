@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <QAbstractButton>
 #include <QAbstractItemModel>
 #include <QPersistentModelIndex>
 #include <QStyledItemDelegate>
@@ -127,6 +128,8 @@ class ObsidiumInstanceList : public QTreeView {
     void instanceActivated(QModelIndex index);
     /// Files or links dropped on the list (modpacks to install).
     void droppedURLs(QList<QUrl> urls);
+    /// The list's "Добавить сборку" button was clicked.
+    void addInstanceRequested();
 
    protected:
     void paintEvent(QPaintEvent* event) override;
@@ -143,6 +146,7 @@ class ObsidiumInstanceList : public QTreeView {
     void currentChanged(const QModelIndex& current, const QModelIndex& previous) override;
     void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     void drawBranches(QPainter*, const QRect&, const QModelIndex&) const override {}
+    void resizeEvent(QResizeEvent* event) override;
 
    private:
     /// Where a dragged row goes: into `group` ("" for the top level) before `before` (empty: at its end).
@@ -155,6 +159,12 @@ class ObsidiumInstanceList : public QTreeView {
     };
 
     bool onGear(const QPoint& pos, QModelIndex* index = nullptr) const;
+    /// No instances: the list shows what to do instead.
+    bool isEmptyList() const;
+    /// Where the empty list's title and hint go, in the viewport.
+    void emptyTextLayout(QRect* title, QRect* hint) const;
+    /// The "Добавить сборку" button: under the hint while the list is empty, at its bottom otherwise.
+    void layoutAddButton();
     DropTarget dropTargetAt(const QPoint& pos, const QString& dragged) const;
     QString nextSibling(const QModelIndex& index) const;
     void startRowDrag(const QModelIndex& index);
@@ -174,4 +184,5 @@ class ObsidiumInstanceList : public QTreeView {
     bool m_syncing = false;
     bool m_restoring = false;
     DropTarget m_drop;
+    QAbstractButton* m_addButton;
 };

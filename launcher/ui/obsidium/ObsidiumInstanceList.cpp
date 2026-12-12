@@ -509,7 +509,96 @@ void ObsidiumInstanceDelegate::paint(QPainter* p, const QStyleOptionViewItem& op
 
 // ---- ObsidiumInstanceList ------------------------------------------------------------------
 
-ObsidiumInstanceList::ObsidiumInstanceList(QWidget* parent) : QTreeView(parent), m_delegate(new ObsidiumInstanceDelegate(this))
+namespace {
+/// "Добавить сборку" in the list: a stone button like those of the left column (bronze rim,
+/// purple gems, a glow under the mouse).
+class AddInstanceButton : public QAbstractButton {
+   public:
+    explicit AddInstanceButton(ObsidiumInstanceList* list) : QAbstractButton(list), m_list(list)
+    {
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_Hover);
+    }
+
+   protected:
+    void enterEvent(QEnterEvent* event) override
+    {
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+    void leaveEvent(QEvent* event) override
+    {
+        update();
+        QAbstractButton::leaveEvent(event);
+    }
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const qreal scale = m_list->scale();
+        const bool down = isDown();
+        const bool hot = down || underMouse();
+        const QRect area = rect().adjusted(0, 0, 0, -qRound(3 * scale));  // room for the shadow under it
+        const QRectF r = QRectF(area).adjusted(1, 1, -1, -1);
+        const qreal radius = 6 * scale;
+        const qreal frame = qMax<qreal>(2.0, 3 * scale);
+
+        // a hard shadow under it, as under the picture's buttons
+        QPainterPath shadowPath;
+        shadowPath.addRoundedRect(r.translated(0, 3 * scale), radius, radius);
+        p.fillPath(shadowPath, QColor(0, 0, 0, 150));
+
+        // the stone: dark, with a bronze rim and a thin dark line inside it
+        QPainterPath body;
+        body.addRoundedRect(r, radius, radius);
+        QLinearGradient stone(r.topLeft(), r.bottomLeft());
+        stone.setColorAt(0, down ? QColor(36, 20, 58) : QColor(24, 18, 42));
+        stone.setColorAt(1, QColor(10, 10, 24));
+        p.fillPath(body, stone);
+        if (hot) {
+            QColor glow = ACCENT;
+            glow.setAlpha(down ? 80 : 40);
+            p.fillPath(body, glow);
+        }
+        p.setPen(QPen(hot ? ACCENT : QColor(150, 98, 58), frame));
+        p.drawPath(body);
+        QPainterPath inner;
+        inner.addRoundedRect(r.adjusted(frame, frame, -frame, -frame), radius * 0.6, radius * 0.6);
+        p.setPen(QPen(QColor(46, 30, 20, 200), qMax<qreal>(1.0, scale)));
+        p.drawPath(inner);
+
+        // the purple gems at the ends
+        const qreal gem = 7 * scale;
+        for (const qreal x : { r.left() + 16 * scale, r.right() - 16 * scale }) {
+            const QPointF c(x, r.center().y());
+            const QPolygonF diamond(
+                { QPointF(c.x(), c.y() - gem), QPointF(c.x() + gem, c.y()), QPointF(c.x(), c.y() + gem), QPointF(c.x() - gem, c.y()) });
+            p.setPen(QPen(QColor(40, 10, 60), qMax<qreal>(1.0, scale)));
+            p.setBrush(hot ? QColor(236, 170, 255) : ACCENT);
+            p.drawPolygon(diamond);
+            const QPolygonF shine({ QPointF(c.x(), c.y() - gem * 0.55), QPointF(c.x() + gem * 0.45, c.y()), QPointF(c.x(), c.y()) });
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(255, 255, 255, 150));
+            p.drawPolygon(shine);
+        }
+
+        // the caption, smaller rather than over the gems
+        QFont font = Obsidium::pixelFont(20 * scale);
+        const QRect textRect = area.adjusted(qRound(30 * scale), 0, -qRound(30 * scale), 0).translated(0, down ? qRound(1.5 * scale) : 0);
+        const QString caption = ObsidiumInstanceList::tr("Добавить сборку");
+        for (int i = 0; i < 8 && QFontMetrics(font).horizontalAdvance(caption) > textRect.width(); i++)
+            font.setPixelSize(qMax(1, font.pixelSize() - 1));
+        p.setFont(font);
+        drawShadowedText(&p, textRect, Qt::AlignCenter, caption, hot ? QColor(255, 255, 255) : TEXT, qMax(1, qRound(2 * scale)));
+    }
+
+   private:
+    ObsidiumInstanceList* m_list;
+};
+}  // namespace
+
+ObsidiumInstanceList::ObsidiumInstanceList(QWidget* parent) : QTreeView(parent), m_delegate(new ObsidiumInstanceDelegate(this)), m_addButton(nullptr)
 {
     setItemDelegate(m_delegate);
     setHeaderHidden(true);
@@ -535,6 +624,10 @@ ObsidiumInstanceList::ObsidiumInstanceList(QWidget* parent) : QTreeView(parent),
     setDropIndicatorShown(false);
     setAcceptDrops(true);
     viewport()->setAcceptDrops(true);
+
+    // "Добавить сборку" always in the list: under the hint while it is empty, at its bottom otherwise
+    m_addButton = new AddInstanceButton(this);
+    connect(m_addButton, &QAbstractButton::clicked, this, &ObsidiumInstanceList::addInstanceRequested);
 
     // Enter on a row: an instance starts, a group folds or opens
     connect(this, &QAbstractItemView::activated, this, [this](const QModelIndex& index) {
@@ -562,9 +655,15 @@ void ObsidiumInstanceList::setSource(QSortFilterProxyModel* source, QItemSelecti
     m_tree = new ObsidiumInstanceTree(source, this);
     setModel(m_tree);
     connect(m_tree, &ObsidiumInstanceTree::rebuilt, this, &ObsidiumInstanceList::restoreState);
+    // the button moves between the middle (empty) and the bottom
+    connect(m_tree, &ObsidiumInstanceTree::rebuilt, this, &ObsidiumInstanceList::layoutAddButton);
+    connect(m_tree, &QAbstractItemModel::modelReset, this, &ObsidiumInstanceList::layoutAddButton);
+    connect(m_tree, &QAbstractItemModel::rowsInserted, this, &ObsidiumInstanceList::layoutAddButton);
+    connect(m_tree, &QAbstractItemModel::rowsRemoved, this, &ObsidiumInstanceList::layoutAddButton);
     connect(sourceSelection, &QItemSelectionModel::currentChanged, this,
             [this](const QModelIndex& current) { syncFromSource(current); });
     restoreState();
+    layoutAddButton();
 }
 
 void ObsidiumInstanceList::setScale(qreal factor)
@@ -573,7 +672,7 @@ void ObsidiumInstanceList::setScale(qreal factor)
         return;
     m_scale = factor;
     doItemsLayout();
-    viewport()->update();
+    layoutAddButton();
 }
 
 void ObsidiumInstanceList::restoreState()
@@ -779,24 +878,69 @@ void ObsidiumInstanceList::paintEvent(QPaintEvent* event)
             p.fillRect(QRect(m_drop.line.left(), m_drop.line.center().y() - knob / 2, knob, knob), ACCENT);
         }
     }
-    if (!model() || model()->rowCount() > 0)
+    if (!isEmptyList())
         return;
-    // nothing yet: what to do about it, in the launcher's font
-    const QRect area = viewport()->rect().adjusted(qRound(24 * m_scale), 0, -qRound(24 * m_scale), 0);
-    const QString title = tr("Здесь пока пусто");
-    const QString hint = tr("Нажмите «Добавить сборку», чтобы установить сборку или создать свою.");
-    const QFont titleFont = Obsidium::pixelFont(24 * m_scale);
-    const QFont hintFont = Obsidium::pixelFont(15 * m_scale);
-    const int gap = qRound(12 * m_scale);
-    const QRect titleBox = QFontMetrics(titleFont).boundingRect(area, Qt::AlignHCenter | Qt::TextWordWrap, title);
-    const QRect hintBox = QFontMetrics(hintFont).boundingRect(area, Qt::AlignHCenter | Qt::TextWordWrap, hint);
-    int top = area.center().y() - (titleBox.height() + gap + hintBox.height()) / 2;
+    // nothing yet: what to do about it, in the launcher's font (the button under it is a widget)
+    QRect titleRect, hintRect;
+    emptyTextLayout(&titleRect, &hintRect);
     const int shadow = qMax(1, qRound(2 * m_scale));
-    p.setFont(titleFont);
-    drawShadowedText(&p, QRect(area.x(), top, area.width(), titleBox.height()), Qt::AlignHCenter | Qt::TextWordWrap, title, TEXT, shadow);
+    p.setFont(Obsidium::pixelFont(24 * m_scale));
+    drawShadowedText(&p, titleRect, Qt::AlignHCenter | Qt::TextWordWrap, tr("Здесь пока пусто"), TEXT, shadow);
+    p.setFont(Obsidium::pixelFont(15 * m_scale));
+    drawShadowedText(&p, hintRect, Qt::AlignHCenter | Qt::TextWordWrap,
+                     tr("Нажмите «Добавить сборку», чтобы установить сборку или создать свою."), TEXT_DIM, shadow);
+}
+
+void ObsidiumInstanceList::emptyTextLayout(QRect* title, QRect* hint) const
+{
+    // the title, the hint and the button under them, together in the middle
+    const QRect area = viewport()->rect().adjusted(qRound(24 * m_scale), 0, -qRound(24 * m_scale), 0);
+    const int gap = qRound(12 * m_scale);
+    const QRect titleBox = QFontMetrics(Obsidium::pixelFont(24 * m_scale))
+                               .boundingRect(area, Qt::AlignHCenter | Qt::TextWordWrap, tr("Здесь пока пусто"));
+    const QRect hintBox = QFontMetrics(Obsidium::pixelFont(15 * m_scale))
+                              .boundingRect(area, Qt::AlignHCenter | Qt::TextWordWrap,
+                                            tr("Нажмите «Добавить сборку», чтобы установить сборку или создать свою."));
+    const int buttonHeight = m_addButton->height();
+    int top = area.center().y() - (titleBox.height() + gap + hintBox.height() + 2 * gap + buttonHeight) / 2;
+    *title = QRect(area.x(), top, area.width(), titleBox.height());
     top += titleBox.height() + gap;
-    p.setFont(hintFont);
-    drawShadowedText(&p, QRect(area.x(), top, area.width(), hintBox.height()), Qt::AlignHCenter | Qt::TextWordWrap, hint, TEXT_DIM, shadow);
+    *hint = QRect(area.x(), top, area.width(), hintBox.height());
+}
+
+void ObsidiumInstanceList::layoutAddButton()
+{
+    const QSize size(qMin(qRound(300 * m_scale), qMax(0, width() - qRound(16 * m_scale))), qRound(46 * m_scale));
+    m_addButton->setFixedSize(size);
+    const int gap = qRound(10 * m_scale);
+    if (isEmptyList()) {
+        if (viewportMargins() != QMargins())
+            setViewportMargins(QMargins());
+        QRect titleRect, hintRect;
+        emptyTextLayout(&titleRect, &hintRect);
+        const QPoint inViewport(viewport()->width() / 2 - size.width() / 2, hintRect.bottom() + 2 * qRound(12 * m_scale));
+        m_addButton->move(viewport()->geometry().topLeft() + inViewport);
+    } else {
+        // a strip under the rows that the list keeps for it
+        const QMargins margins(0, 0, 0, size.height() + gap);
+        if (viewportMargins() != margins)
+            setViewportMargins(margins);
+        m_addButton->move((width() - size.width()) / 2, height() - size.height() - qRound(2 * m_scale));
+    }
+    m_addButton->raise();
+    m_addButton->show();
+    viewport()->update();
+}
+
+void ObsidiumInstanceList::resizeEvent(QResizeEvent* event)
+{
+    QTreeView::resizeEvent(event);
+    layoutAddButton();
+}
+
+bool ObsidiumInstanceList::isEmptyList() const
+{
+    return model() && model()->rowCount() == 0;
 }
 
 void ObsidiumInstanceList::mousePressEvent(QMouseEvent* event)

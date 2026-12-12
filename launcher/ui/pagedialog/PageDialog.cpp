@@ -20,12 +20,8 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QListView>
-#include <QMouseEvent>
-#include <QPainter>
 #include <QPushButton>
 #include <QVBoxLayout>
-#include <QWindow>
 
 #include "Application.h"
 #include "settings/SettingsObject.h"
@@ -34,21 +30,14 @@
 #include "ui/obsidium/ObsidiumFrame.h"
 #include "ui/widgets/PageContainer.h"
 
-namespace {
-/// How far from the window's edge the mouse resizes it.
-constexpr int RESIZE_MARGIN = 6;
-}  // namespace
 
 PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId, QWidget* parent) : QDialog(parent)
 {
     // Obsidium: the launcher's own window — the painted frame, the pixel font, the purple and
     // bronze controls (ObsidiumStyle::settingsCss) for every page inside.
-    setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
-    setAttribute(Qt::WA_TranslucentBackground);
+    new ObsidiumWindowChrome(this);
     setObjectName(QStringLiteral("obsidiumSettings"));
     setStyleSheet(ObsidiumStyle::settingsCss());
-
-    setMouseTracking(true);
     setMinimumSize(760, 520);
 
     setWindowTitle(pageProvider->dialogTitle());
@@ -127,62 +116,6 @@ bool PageDialog::handleClose()
 
     emit applied();
     return true;
-}
-
-void PageDialog::paintEvent(QPaintEvent*)
-{
-    QPainter p(this);
-    ObsidiumStyle::paintWindowFrame(p, rect());
-}
-
-Qt::Edges PageDialog::edgesAt(const QPoint& pos) const
-{
-    Qt::Edges edges;
-    if (isMaximized())
-        return edges;
-    if (pos.x() < RESIZE_MARGIN)
-        edges |= Qt::LeftEdge;
-    if (pos.x() >= width() - RESIZE_MARGIN)
-        edges |= Qt::RightEdge;
-    if (pos.y() < RESIZE_MARGIN)
-        edges |= Qt::TopEdge;
-    if (pos.y() >= height() - RESIZE_MARGIN)
-        edges |= Qt::BottomEdge;
-    return edges;
-}
-
-void PageDialog::mousePressEvent(QMouseEvent* event)
-{
-    if (event->button() == Qt::LeftButton && windowHandle()) {
-        const Qt::Edges edges = edgesAt(event->position().toPoint());
-        if (edges != Qt::Edges())
-            windowHandle()->startSystemResize(edges);
-        else
-            windowHandle()->startSystemMove();
-        event->accept();
-        return;
-    }
-    QDialog::mousePressEvent(event);
-}
-
-void PageDialog::mouseMoveEvent(QMouseEvent* event)
-{
-    // the resize cursor over the edges (only the window itself gets these: its free spots)
-    const Qt::Edges edges = edgesAt(event->position().toPoint());
-    const bool horizontal = edges.testAnyFlags(Qt::LeftEdge | Qt::RightEdge);
-    const bool vertical = edges.testAnyFlags(Qt::TopEdge | Qt::BottomEdge);
-    if (horizontal && vertical) {
-        const bool backslash = (edges.testFlag(Qt::LeftEdge) && edges.testFlag(Qt::TopEdge)) ||
-                               (edges.testFlag(Qt::RightEdge) && edges.testFlag(Qt::BottomEdge));
-        setCursor(backslash ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
-    } else if (horizontal) {
-        setCursor(Qt::SizeHorCursor);
-    } else if (vertical) {
-        setCursor(Qt::SizeVerCursor);
-    } else {
-        unsetCursor();
-    }
-    QDialog::mouseMoveEvent(event);
 }
 
 void PageDialog::changeEvent(QEvent* event)

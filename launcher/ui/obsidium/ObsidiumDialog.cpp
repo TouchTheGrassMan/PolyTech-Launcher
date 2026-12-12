@@ -157,9 +157,20 @@ QPushButton:pressed, QToolButton:pressed, QCommandLinkButton:pressed, QToolButto
 QPushButton:disabled, QToolButton:disabled, QCommandLinkButton:disabled { color: #6e6878; border-color: #4a3a30; background: #120d20; }
 QToolButton::menu-indicator { image: url(:/obsidium/arrow_down.png); subcontrol-position: right center; subcontrol-origin: padding; right: 4px; }
 QToolButton[popupMode="1"], QToolButton[popupMode="2"] { padding-right: 20px; }
-QPushButton#obsidiumOk { color: #ffffff; border: 2px solid #e6a8ff; padding: 6px 22px; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b45cf0, stop:1 #6a1fa8); }
-QPushButton#obsidiumOk:hover { border-color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #c97bff, stop:1 #7d2bc2); }
-QPushButton#obsidiumOk:pressed { background: #5a1890; }
+QToolButton::menu-button { border: none; border-left: 2px solid %4; width: 20px; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+QToolButton::menu-arrow { image: url(:/obsidium/arrow_down.png); }
+QToolButton::menu-arrow:disabled { image: none; }
+#obsidiumOk { color: #ffffff; border: 2px solid #e6a8ff; padding: 6px 22px; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b45cf0, stop:1 #6a1fa8); }
+#obsidiumOk:hover { border-color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #c97bff, stop:1 #7d2bc2); }
+#obsidiumOk:pressed { background: #5a1890; }
+#obsidiumOk:disabled { color: #b9a6c8; border-color: #5a4470; background: #2a1d40; }
+QToolButton#obsidiumOk { padding-right: 30px; }
+QToolButton#obsidiumOk::menu-button { border-left: 2px solid #e6a8ff; }
+QToolBar { background: transparent; border: none; spacing: 4px; padding: 2px 0; }
+QToolBar::separator { background: %4; width: 2px; margin: 4px 3px; }
+QSplitter::handle { background: transparent; }
+QFrame[frameShape="4"] { border: none; background: %4; max-height: 2px; }
+QFrame[frameShape="5"] { border: none; background: %4; max-width: 2px; }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit, QTextBrowser {
     background: %3; border: 2px solid %4; border-radius: 5px; padding: 3px 6px;
@@ -290,7 +301,7 @@ void ObsidiumIconButton::paintEvent(QPaintEvent*)
     const bool on = isEnabled() && (m_hover || isDown());
 
     // the box
-    if (m_icon != Icon::Close) {
+    if (m_icon != Icon::Close && m_icon != Icon::Minimize && m_icon != Icon::Maximize) {
         QPainterPath box;
         box.addRoundedRect(r, 4, 4);
         p.fillPath(box, on ? QColor(38, 24, 63) : QColor(26, 18, 48));
@@ -338,6 +349,14 @@ void ObsidiumIconButton::paintEvent(QPaintEvent*)
             p.drawPolygon(QPolygonF({ h2 + QPointF(a, a * 0.2), h2 + QPointF(-a * 0.6, a * 0.2), h2 + QPointF(a * 0.2, -a * 0.9) }));
             break;
         }
+        case Icon::Minimize:
+            p.drawLine(QPointF(c.x() - s, c.y() + s * 0.6), QPointF(c.x() + s, c.y() + s * 0.6));
+            break;
+        case Icon::Maximize:
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s));
+            p.drawLine(QPointF(c.x() - s, c.y() - s * 0.55), QPointF(c.x() + s, c.y() - s * 0.55));
+            break;
         case Icon::Delete: {
             // a bin
             const qreal w = s * 1.5;
@@ -441,4 +460,89 @@ void ObsidiumDialog::mousePressEvent(QMouseEvent* event)
         return;
     }
     QDialog::mousePressEvent(event);
+}
+
+// ---- ObsidiumWindowChrome ----------------------------------------------------------------
+
+namespace {
+/// How far from a window's edge the mouse resizes it.
+constexpr int RESIZE_MARGIN = 6;
+}  // namespace
+
+ObsidiumWindowChrome::ObsidiumWindowChrome(QWidget* window, bool maximizable) : QObject(window), m_window(window), m_maximizable(maximizable)
+{
+    window->setWindowFlags(window->windowFlags() | Qt::FramelessWindowHint);
+    window->setAttribute(Qt::WA_TranslucentBackground);
+    window->setMouseTracking(true);
+    window->installEventFilter(this);
+}
+
+Qt::Edges ObsidiumWindowChrome::edgesAt(const QPoint& pos) const
+{
+    Qt::Edges edges;
+    if (m_window->isMaximized() || m_window->isFullScreen())
+        return edges;
+    if (pos.x() < RESIZE_MARGIN)
+        edges |= Qt::LeftEdge;
+    if (pos.x() >= m_window->width() - RESIZE_MARGIN)
+        edges |= Qt::RightEdge;
+    if (pos.y() < RESIZE_MARGIN)
+        edges |= Qt::TopEdge;
+    if (pos.y() >= m_window->height() - RESIZE_MARGIN)
+        edges |= Qt::BottomEdge;
+    return edges;
+}
+
+bool ObsidiumWindowChrome::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched != m_window)
+        return false;
+    switch (event->type()) {
+        case QEvent::Paint: {
+            // the frame under everything the window holds (the window itself paints nothing over it)
+            QPainter p(m_window);
+            ObsidiumStyle::paintWindowFrame(p, m_window->rect());
+            return false;
+        }
+        case QEvent::MouseButtonPress: {
+            // only presses nothing inside took: on the frame, between the widgets
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (mouse->button() != Qt::LeftButton || !m_window->windowHandle())
+                return false;
+            const Qt::Edges edges = edgesAt(mouse->position().toPoint());
+            if (edges != Qt::Edges())
+                m_window->windowHandle()->startSystemResize(edges);
+            else
+                m_window->windowHandle()->startSystemMove();
+            return true;
+        }
+        case QEvent::MouseButtonDblClick: {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (m_maximizable && mouse->button() == Qt::LeftButton && mouse->position().y() < 60) {
+                m_window->isMaximized() ? m_window->showNormal() : m_window->showMaximized();
+                return true;
+            }
+            return false;
+        }
+        case QEvent::MouseMove: {
+            // the resize cursor over the edges
+            const Qt::Edges edges = edgesAt(static_cast<QMouseEvent*>(event)->position().toPoint());
+            const bool horizontal = edges.testAnyFlags(Qt::LeftEdge | Qt::RightEdge);
+            const bool vertical = edges.testAnyFlags(Qt::TopEdge | Qt::BottomEdge);
+            if (horizontal && vertical) {
+                const bool backslash = (edges.testFlag(Qt::LeftEdge) && edges.testFlag(Qt::TopEdge)) ||
+                                       (edges.testFlag(Qt::RightEdge) && edges.testFlag(Qt::BottomEdge));
+                m_window->setCursor(backslash ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+            } else if (horizontal) {
+                m_window->setCursor(Qt::SizeHorCursor);
+            } else if (vertical) {
+                m_window->setCursor(Qt::SizeVerCursor);
+            } else {
+                m_window->unsetCursor();
+            }
+            return false;
+        }
+        default:
+            return false;
+    }
 }

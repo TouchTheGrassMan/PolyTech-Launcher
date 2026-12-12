@@ -30,18 +30,12 @@ class PageDialog : public QDialog {
     void applied();
 
    protected:
-    // Obsidium: no system frame — the window paints its own, and is moved by any free spot
-    // and resized by its edges.
-    void paintEvent(QPaintEvent* event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
     void changeEvent(QEvent* event) override;
 
    private:
     void accept() override;
     void closeEvent(QCloseEvent* event) override;
     bool handleClose();
-    Qt::Edges edgesAt(const QPoint& pos) const;
     void tintLinks();
 
    private:
